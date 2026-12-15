@@ -1,0 +1,31 @@
+import { chromium } from '/opt/node-tools/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+const mk = async () => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); const p = await c.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/fonts/.test(m.text())) p.errs.push(m.text()); }); return p; };
+const U = 'http://localhost:8787/';
+const p = await mk();
+await p.goto(U); await p.waitForTimeout(500); await p.screenshot({ path: 'w1-create.png' });
+await p.fill('#c-fam', 'Casa Rossi'); await p.fill('#c-name', 'Stefano'); await p.fill('#c-pass', 'pizza2026'); await p.click('text=Crea famiglia'); await p.waitForTimeout(800);
+await p.screenshot({ path: 'w2-fam.png' });
+const link = await p.evaluate(() => `${location.origin}${location.pathname}?f=${JSON.parse(localStorage.getItem('memo_session')).slug}`);
+console.log('link', link);
+const add = async (pg, kind, fill) => { await pg.click('button.plus'); await pg.waitForTimeout(200); await pg.click(`.sheet [data-k=${kind}]`); await pg.waitForTimeout(300); await fill(); await pg.click('.sheet button.btn.big:not([type=button])'); await pg.waitForTimeout(500); };
+await p.goto(U + '#casa'); await p.waitForTimeout(500);
+await add(p, 'turno', async () => { await p.fill('#f-p', 'Ufficio'); });
+await add(p, 'bolletta', async () => { await p.fill('#f-n', 'Bolletta luce'); await p.selectOption('#f-c', 'luce'); await p.fill('#f-a', '86,40'); await p.selectOption('#f-fr', '2'); });
+await add(p, 'memo', async () => { await p.fill('#f-tx', 'Pagare la bolletta'); await p.check('input[name=pinned]'); });
+// second person, no account
+const g = await mk();
+await g.goto(link); await g.waitForTimeout(700); await g.screenshot({ path: 'w3-join.png' });
+await g.fill('#j-name', 'Giulia'); await g.fill('#j-pass', 'sbagliata'); await g.click('text=Entra'); await g.waitForTimeout(1500);
+console.log('wrong pw msg:', await g.locator('.err').textContent().catch(() => 'none'));
+await g.fill('#j-pass', 'pizza2026'); await g.click('text=Entra'); await g.waitForTimeout(800);
+await g.goto(U + '#spesa'); await g.waitForTimeout(500); await g.fill('#sq', 'Latte'); await g.press('#sq', 'Enter'); await g.waitForTimeout(500);
+await g.goto(U + '#casa'); await g.waitForTimeout(500); await g.screenshot({ path: 'w4-giulia-casa.png', fullPage: true });
+await p.reload(); await p.waitForTimeout(700); await p.goto(U + '#novita'); await p.waitForTimeout(500); await p.screenshot({ path: 'w5-novita.png', fullPage: true });
+await p.goto(U + '#economia'); await p.waitForTimeout(500); console.log('eco text has 86,40:', (await p.content()).includes('86,40'));
+// change password -> giulia logged out
+await p.goto(U + '#famiglia'); await p.waitForTimeout(400); await p.click('text=Cambia password o link'); await p.waitForTimeout(200); await p.fill('#f-pw', 'nuova123'); await p.click('.sheet button.btn.big:not([type=button])'); await p.waitForTimeout(600);
+await g.reload(); await g.waitForTimeout(1000); console.log('giulia logged out:', await g.locator('#c-fam').count() + await g.locator('#j-pass').count());
+await g.screenshot({ path: 'w6-giulia-after.png' });
+console.log('ERR', JSON.stringify([...p.errs, ...g.errs]));
+await b.close();
