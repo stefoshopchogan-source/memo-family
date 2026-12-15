@@ -349,6 +349,30 @@ function viewFamiglia() {
 }
 const joinLink = () => `${location.origin}${location.pathname}?f=${encodeURIComponent(S.family.slug)}`;
 
+
+// ---------- campi data e ora ----------
+const dateText = (v) => { if (!v) return ''; const d = parseISO(v); return `${cap(GIORNI[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`; };
+const dateTag = (v) => { const t = today(); return v === t ? 'Oggi' : v === addDays(t, 1) ? 'Domani' : ''; };
+function dateField(id, name, label, value, opt = {}) {
+  const t = today(); const days = [...Array(7)].map((_, i) => addDays(t, i));
+  const chip = (d, l) => `<button type="button" class="dchip ${d === value ? 'on' : ''}" data-a="setdate" data-for="${id}" data-d="${d}">${l}</button>`;
+  return `<div class="field"><label for="${id}">${label}</label>
+    <label class="dt">${svg('app', '#101828', 2).replace('<svg', '<svg class="dti"')}<span class="dtv ${value ? '' : 'ph'}" data-for="${id}">${value ? esc(dateText(value)) : 'Nessuna data'}</span><span class="dtag" data-for="${id}">${esc(dateTag(value))}</span>
+    <input class="dtin" type="date" id="${id}" name="${name}" value="${esc(value || '')}" ${opt.required ? 'required' : ''}></label>
+    <div class="dchips">${opt.optional ? chip('', 'Nessuna') : ''}${days.map((d, i) => { const dd = parseISO(d); return chip(d, i === 0 ? 'Oggi' : i === 1 ? 'Domani' : `${GG[dd.getDay()].charAt(0) + GG[dd.getDay()].slice(1).toLowerCase()} ${dd.getDate()}`); }).join('')}</div></div>`;
+}
+function timeField(id, name, label, value, opt = {}) {
+  return `<div class="field"><label for="${id}">${label}</label>
+    <label class="dt">${svg('orari', '#101828', 2).replace('<svg', '<svg class="dti"')}<span class="dtv big ${value ? '' : 'ph'}" data-for="${id}">${value ? esc(value) : 'Scegli'}</span>
+    <input class="dtin" type="time" id="${id}" name="${name}" value="${esc(value || '')}" ${opt.required ? 'required' : ''}></label></div>`;
+}
+function syncDT(input) {
+  const v = input.value; const id = input.id; const isDate = input.type === 'date';
+  const sp = document.querySelector(`.dtv[data-for="${id}"]`); if (sp) { sp.textContent = v ? (isDate ? dateText(v) : v) : (isDate ? 'Nessuna data' : 'Scegli'); sp.classList.toggle('ph', !v); }
+  const tg = document.querySelector(`.dtag[data-for="${id}"]`); if (tg) tg.textContent = isDate ? dateTag(v) : '';
+  document.querySelectorAll(`.dchip[data-for="${id}"]`).forEach((c) => c.classList.toggle('on', c.dataset.d === v));
+}
+
 // ---------- fogli (aggiungi / modifica) ----------
 function openSheet(s) { S.sheet = s; renderSheet(); }
 function closeSheet() { S.sheet = null; document.querySelector('.sheet-bg')?.remove(); }
@@ -367,20 +391,22 @@ function sheetHTML() {
     }
     case 'turno': return `${head(it ? 'Modifica orario' : 'Nuovo orario di lavoro')}
       ${f('f-who', 'Chi', `<select class="input" id="f-who" name="who">${memberOpts(d.who || myId)}</select>`)}
-      ${f('f-date', 'Giorno', `<input class="input" type="date" id="f-date" name="date" value="${esc(d.date || S.selDay)}" required>`)}
-      <div class="two">${f('f-s', 'Dalle', `<input class="input" type="time" id="f-s" name="start" value="${esc(d.start || '08:00')}" required>`)}${f('f-e', 'Alle', `<input class="input" type="time" id="f-e" name="end" value="${esc(d.end || '16:00')}" required>`)}</div>
+      ${dateField('f-date', 'date', 'Giorno', d.date || S.selDay, { required: true })}
+      <div class="two">${timeField('f-s', 'start', 'Dalle', d.start || '08:00', { required: true })}${timeField('f-e', 'end', 'Alle', d.end || '16:00', { required: true })}</div>
       ${f('f-p', 'Dove (facoltativo)', `<input class="input" id="f-p" name="place" value="${esc(d.place || '')}" placeholder="Es. Ufficio, Smart working">`)}
       ${it ? '' : f('f-rep', 'Ripeti', `<select class="input" id="f-rep" name="repeat">${opt('0', 'Solo questo giorno')}${opt('5', 'Anche i prossimi 4 giorni lavorativi')}${opt('7', 'Ogni giorno per una settimana')}</select>`)}
       <button class="btn big">Salva</button>${del}`;
     case 'appuntamento': return `${head(it ? 'Modifica appuntamento' : 'Nuovo appuntamento')}
       ${f('f-t', 'Cosa', `<input class="input" id="f-t" name="title" value="${esc(d.title || '')}" placeholder="Es. Dentista" required>`)}
-      <div class="two">${f('f-date', 'Giorno', `<input class="input" type="date" id="f-date" name="date" value="${esc(d.date || S.selDay)}" required>`)}${f('f-time', 'Ora', `<input class="input" type="time" id="f-time" name="time" value="${esc(d.time || '')}">`)}</div>
+      ${dateField('f-date', 'date', 'Giorno', d.date || S.selDay, { required: true })}
+      ${timeField('f-time', 'time', 'Ora (facoltativa)', d.time || '')}
       ${f('f-w', 'Per chi', `<select class="input" id="f-w" name="who">${opt('Tutti', 'Tutti', d.who)}${memberOpts(d.who || myId)}</select>`)}
       ${f('f-wh', 'Dove (facoltativo)', `<input class="input" id="f-wh" name="where" value="${esc(d.where || '')}">`)}
       <button class="btn big">Salva</button>${del}`;
     case 'memo': return `${head(it ? 'Modifica memo' : 'Nuovo memo')}
       ${f('f-tx', 'Cosa ricordare', `<textarea class="input" id="f-tx" name="text" required>${esc(d.text || '')}</textarea>`)}
-      <div class="two">${f('f-for', 'Per', `<select class="input" id="f-for" name="for">${memberOpts(d.for || '', 'Tutti')}</select>`)}${f('f-due', 'Entro (facoltativo)', `<input class="input" type="date" id="f-due" name="due" value="${esc(d.due || '')}">`)}</div>
+      ${f('f-for', 'Per', `<select class="input" id="f-for" name="for">${memberOpts(d.for || '', 'Tutti')}</select>`)}
+      ${dateField('f-due', 'due', 'Entro (facoltativo)', d.due || '', { optional: true })}
       <label style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600"><input type="checkbox" name="pinned" ${d.pinned ? 'checked' : ''} style="width:22px;height:22px"> Fissa in alto</label>
       <button class="btn big">Salva</button>${del}`;
     case 'spesa': return `${head(it ? 'Modifica' : 'Aggiungi alla spesa')}
@@ -392,7 +418,8 @@ function sheetHTML() {
       ${it && d.paid ? `<button type="button" class="btn ghost big" data-a="unpay" data-id="${it.id}">Pagata il ${fmtShort(d.paid_on)} · annulla</button>` : ''}
       ${f('f-n', 'Nome', `<input class="input" id="f-n" name="name" value="${esc(d.name || '')}" placeholder="Es. Bolletta luce, Rata auto, Mutuo" required>`)}
       ${f('f-c', 'Tipo', `<select class="input" id="f-c" name="cat">${Object.entries(BILL_CAT).map(([k, v]) => opt(k, v.label, d.cat || 'altro')).join('')}</select>`)}
-      <div class="two">${f('f-a', 'Importo (€)', `<input class="input" id="f-a" name="amount" inputmode="decimal" value="${esc(d.amount != null && d.amount !== '' ? String(d.amount).replace('.', ',') : '')}" placeholder="0,00" required>`)}${f('f-d', 'Scadenza', `<input class="input" type="date" id="f-d" name="due" value="${esc(d.due || today())}" required>`)}</div>
+      ${f('f-a', 'Importo (€)', `<input class="input" id="f-a" name="amount" inputmode="decimal" value="${esc(d.amount != null && d.amount !== '' ? String(d.amount).replace('.', ',') : '')}" placeholder="0,00" required>`)}
+      ${dateField('f-d', 'due', 'Scadenza', d.due || today(), { required: true })}
       <div class="two">${f('f-fr', 'Si ripete', `<select class="input" id="f-fr" name="freq">${Object.entries(FREQ).map(([k, v]) => opt(k, v, d.freq ?? 1)).join('')}</select>`)}${f('f-py', 'Chi paga', `<select class="input" id="f-py" name="payer">${memberOpts(d.payer || '', '—')}</select>`)}</div>
       <button class="btn big">Salva</button>${del}`;
     case 'obiettivo': return `${head(it ? 'Modifica obiettivo' : 'Nuovo obiettivo')}
@@ -442,6 +469,7 @@ function renderSheet() {
   bg.addEventListener('click', (e) => { if (e.target === bg) closeSheet(); });
   document.body.appendChild(bg);
   bindForms(bg);
+  bg.querySelectorAll('.dtin').forEach((i) => { i.addEventListener('input', () => syncDT(i)); i.addEventListener('change', () => syncDT(i)); });
   const first = bg.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea');
   if (first && !S.sheet.id && !['pick', 'install'].includes(S.sheet.kind)) setTimeout(() => first.focus(), 250);
 }
@@ -486,6 +514,7 @@ document.addEventListener('click', async (e) => {
     case 'new': return openSheet({ kind: b.dataset.k, sign: b.dataset.sign ? Number(b.dataset.sign) : undefined, goal: b.dataset.goal });
     case 'edit': return openSheet({ kind: it.kind, id });
     case 'close': return closeSheet();
+    case 'setdate': { const inp = document.getElementById(b.dataset.for); if (inp) { inp.value = b.dataset.d; syncDT(inp); } return; }
     case 'day': S.selDay = b.dataset.d; return render();
     case 'week': S.selDay = addDays(S.selDay, Number(b.dataset.d)); return render();
     case 'feed': S.feedFilter = b.dataset.f; return render();
@@ -545,6 +574,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 setInterval(() => { if (S.session && !document.hidden && !S.sheet && document.activeElement?.tagName !== 'INPUT') refresh(); }, 15000);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-a=retry]')) { S.error = null; render(); refresh(); } });
 (() => { const f = new URLSearchParams(location.search).get('f'); if (f && S.session && S.session.slug !== f) saveSession(null); else if (f && S.session) history.replaceState(null, '', location.pathname + location.hash); })();
+['gesturestart', 'gesturechange'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 render();
 refresh();
 
