@@ -101,7 +101,7 @@ async function api(fn, args) {
   if (!r.ok) {
     const m = (body && (body.message || body.error)) || 'errore';
     const map = { password_errata: 'Password sbagliata.', sessione_non_valida: 'Devi rientrare con la password.', password_corta: 'La password deve avere almeno 4 caratteri.', dati_mancanti: 'Compila tutti i campi.', solo_admin: 'Solo chi ha creato la famiglia può farlo.', non_trovato: 'Questa voce non esiste più.', troppo_grande: 'Testo troppo lungo.' };
-    const e = new Error(map[m] || (/duplicate key/.test(m) ? 'Questo nome è già usato da un altro membro.' : 'Qualcosa è andato storto. Riprova.')); e.code = m; throw e;
+    const e = new Error(map[m] || (/duplicate key/.test(m) ? 'Questo nome è già usato da un altro membro.' : 'Qualcosa è andato storto: ' + String(m).slice(0, 160))); e.code = m; throw e;
   }
   return body;
 }

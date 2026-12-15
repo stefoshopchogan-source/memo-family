@@ -1,5 +1,5 @@
 -- Memo Family: schema per Supabase (incolla tutto nel SQL Editor e premi Run)
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists families (
   id uuid primary key default gen_random_uuid(),
@@ -56,7 +56,7 @@ alter table items enable row level security;
 alter table activity enable row level security;
 
 create or replace function _session(p_token uuid)
-returns sessions language plpgsql security definer set search_path = public as $$
+returns sessions language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions;
 begin
   select * into s from sessions where token = p_token;
@@ -70,7 +70,7 @@ create or replace function _member_color(n int) returns text language sql immuta
 $$;
 
 create or replace function create_family(p_name text, p_password text, p_member text)
-returns json language plpgsql security definer set search_path = public as $$
+returns json language plpgsql security definer set search_path = public, extensions as $$
 declare f families; m members; t uuid; s text;
 begin
   if length(trim(p_name)) = 0 or length(trim(p_member)) = 0 then raise exception 'dati_mancanti'; end if;
@@ -86,13 +86,13 @@ begin
 end $$;
 
 create or replace function family_info(p_slug text)
-returns json language sql security definer set search_path = public as $$
+returns json language sql security definer set search_path = public, extensions as $$
   select json_build_object('name', f.name, 'members', (select coalesce(json_agg(json_build_object('name', name, 'color', color) order by name), '[]') from members where family_id = f.id))
   from families f where f.slug = p_slug;
 $$;
 
 create or replace function join_family(p_slug text, p_password text, p_member text)
-returns json language plpgsql security definer set search_path = public as $$
+returns json language plpgsql security definer set search_path = public, extensions as $$
 declare f families; m members; t uuid; n int;
 begin
   select * into f from families where slug = p_slug;
@@ -112,7 +112,7 @@ begin
 end $$;
 
 create or replace function get_state(p_token uuid)
-returns json language plpgsql security definer set search_path = public as $$
+returns json language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions;
 begin
   s := _session(p_token);
@@ -126,7 +126,7 @@ begin
 end $$;
 
 create or replace function save_item(p_token uuid, p_id uuid, p_kind text, p_data jsonb, p_summary text)
-returns uuid language plpgsql security definer set search_path = public as $$
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions; new_id uuid;
 begin
   s := _session(p_token);
@@ -145,7 +145,7 @@ begin
 end $$;
 
 create or replace function delete_item(p_token uuid, p_id uuid, p_summary text)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions;
 begin
   s := _session(p_token);
@@ -156,7 +156,7 @@ begin
 end $$;
 
 create or replace function update_me(p_token uuid, p_name text, p_color text)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions;
 begin
   s := _session(p_token);
@@ -166,7 +166,7 @@ begin
 end $$;
 
 create or replace function rename_family(p_token uuid, p_name text)
-returns void language plpgsql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions;
 begin
   s := _session(p_token);
@@ -175,7 +175,7 @@ begin
 end $$;
 
 create or replace function change_password(p_token uuid, p_password text, p_new_link boolean)
-returns json language plpgsql security definer set search_path = public as $$
+returns json language plpgsql security definer set search_path = public, extensions as $$
 declare s sessions; adm boolean; f families; newslug text;
 begin
   s := _session(p_token);
@@ -192,7 +192,7 @@ begin
 end $$;
 
 create or replace function leave_session(p_token uuid)
-returns void language sql security definer set search_path = public as $$
+returns void language sql security definer set search_path = public, extensions as $$
   delete from sessions where token = p_token;
 $$;
 
