@@ -49,6 +49,10 @@ const ICON = {
   phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
   tag: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1"/>',
+  gift: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M3 13h18M12 9v12"/><path d="M12 9c-1.5-3.5-6-4-6-1.2C6 9.5 12 9 12 9zm0 0c1.5-3.5 6-4 6-1.2C18 9.5 12 9 12 9z"/>',
+  alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3L2 6M19 3l3 3"/>',
+  card: '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="9" cy="12" r="2"/><path d="M14 11h4M14 14h3"/>',
+  school: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
 };
 const svg = (name, color = '#fff', w = 2.2) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${ICON[name] || ''}</svg>`;
@@ -62,6 +66,8 @@ const KIND = {
   bolletta: { label: 'Spesa fissa', icon: 'eco', color: 'var(--eco)' },
   obiettivo: { label: 'Obiettivo', icon: 'salva', color: 'var(--salva)' },
   movimento: { label: 'Salvadanaio', icon: 'salva', color: 'var(--salva)' },
+  compleanno: { label: 'Compleanno', icon: 'gift', color: '#C026D3' },
+  scadenza: { label: 'Scadenza', icon: 'alarm', color: '#0E7490' },
   famiglia: { label: 'Famiglia', icon: 'user', color: '#101828' },
   eliminato: { label: 'Eliminato', icon: 'trash', color: '#667085' },
 };
@@ -75,6 +81,15 @@ const BILL_CAT = {
   assicurazione: { label: 'Assicurazione', icon: 'shield', color: '#4F46E5' },
   altro: { label: 'Altro', icon: 'tag', color: '#475467' },
 };
+const SCAD_CAT = {
+  auto: { label: 'Auto e moto', icon: 'car', color: '#2563EB' },
+  documento: { label: 'Documenti', icon: 'card', color: '#4F46E5' },
+  casa: { label: 'Casa', icon: 'home', color: '#7C3AED' },
+  salute: { label: 'Salute', icon: 'shield', color: '#059669' },
+  scuola: { label: 'Scuola', icon: 'school', color: '#D97706' },
+  altro: { label: 'Altro', icon: 'alarm', color: '#0E7490' },
+};
+const SCAD_REP = { 0: 'Una volta', 6: 'Ogni 6 mesi', 12: 'Ogni anno', 24: 'Ogni 2 anni', 60: 'Ogni 5 anni', 120: 'Ogni 10 anni' };
 const FREQ = { 1: 'Ogni mese', 2: 'Ogni 2 mesi', 3: 'Ogni 3 mesi', 6: 'Ogni 6 mesi', 12: 'Ogni anno', 0: 'Una volta' };
 const GOAL_COLORS = ['#0E9384', '#2563EB', '#DB2777', '#EA580C', '#7C3AED', '#CA8A04'];
 
@@ -83,6 +98,11 @@ const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 const S = { session: JSON.parse(ls.get('memo_session') || 'null'), items: [], activity: [], members: {}, family: null, myId: null, loaded: false, error: null, formError: null, joinInfo: null, selDay: today(), feedFilter: 'tutto', memoFilter: 'tutti', sheet: null };
 const saveSession = (s) => { S.session = s; ls.set('memo_session', s ? JSON.stringify(s) : null); };
 const items = (kind) => S.items.filter((i) => i.kind === kind);
+const daysTo = (d) => Math.round((parseISO(d) - parseISO(today())) / 864e5);
+const inDays = (n) => (n === 0 ? 'Oggi' : n === 1 ? 'Domani' : n < 0 ? (n === -1 ? 'Ieri' : `${-n} giorni fa`) : n >= 60 ? `tra ${Math.round(n / 30.4)} mesi` : `tra ${n} giorni`);
+function nextBday(date) { const [y, m, d] = String(date).split('-').map(Number); const t = parseISO(today()); for (const yy of [t.getFullYear(), t.getFullYear() + 1]) { const last = new Date(yy, m, 0).getDate(); const c = iso(new Date(yy, m - 1, Math.min(d, last))); if (c >= today()) return { date: c, age: yy - y }; } }
+const bdays = () => items('compleanno').filter((i) => i.data.date).map((i) => ({ ...i, next: nextBday(i.data.date) })).sort((a, b) => (a.next.date > b.next.date ? 1 : -1));
+const scadAlert = (i) => !i.data.done && daysTo(i.data.date) <= Number(i.data.remind ?? 7);
 const memberList = () => Object.entries(S.members).map(([id, m]) => ({ id, ...m })).sort((a, b) => (a.joined || '').localeCompare(b.joined || ''));
 const mname = (id) => (id === 'tutti' ? 'Tutti' : S.members[id]?.name || (id ? 'Qualcuno' : ''));
 const memberColor = (id) => S.members[id]?.color || '#D0D5DD';
@@ -112,16 +132,28 @@ async function refresh() {
     S.items = d.items; S.activity = d.activity; S.family = d.family; S.myId = d.me;
     S.members = Object.fromEntries(d.members.map((m) => [m.id, m]));
     if (d.family.slug !== S.session.slug) saveSession({ ...S.session, slug: d.family.slug });
-    S.loaded = true; S.error = null;
+    S.loaded = true; S.error = null; realtime();
   } catch (e) {
     if (e.code === 'sessione_non_valida') { saveSession(null); S.loaded = false; toast('La password è cambiata: rientra con quella nuova.'); }
     else if (!S.loaded) S.error = e.message;
   }
   render();
 }
+let rtClient = null, rtCh = null, rtSlug = null, rtT = null;
+function realtime() {
+  try {
+    if (!window.supabase || !S.family || !CFG.SUPABASE_URL || rtSlug === S.family.slug) return;
+    rtClient = rtClient || window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    if (rtCh) rtClient.removeChannel(rtCh);
+    rtSlug = S.family.slug;
+    rtCh = rtClient.channel('memo-' + rtSlug, { config: { broadcast: { self: false } } });
+    rtCh.on('broadcast', { event: 'changed' }, () => { clearTimeout(rtT); rtT = setTimeout(() => refresh(), 250); }).subscribe();
+  } catch (e) { console.warn('tempo reale non disponibile', e); }
+}
+function ping() { try { const r = rtCh?.send({ type: 'broadcast', event: 'changed', payload: {} }); r?.catch?.(() => {}); } catch {} }
 async function save(kind, data, summary, id = null) { await api('save_item', { p_token: S.session.token, p_id: id, p_kind: kind, p_data: data, p_summary: summary || '' }); }
 async function del(id, summary) { await api('delete_item', { p_token: S.session.token, p_id: id, p_summary: summary || '' }); }
-async function act(fn) { try { await fn(); closeSheet(); await refresh(); } catch (e) { console.error(e); toast(e.message); await refresh(); } }
+async function act(fn) { try { await fn(); ping(); closeSheet(); await refresh(); } catch (e) { console.error(e); toast(e.message); await refresh(); } }
 
 let toastT;
 function toast(msg) { clearTimeout(toastT); document.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
@@ -184,11 +216,19 @@ function viewCasa() {
   const saved = items('movimento').reduce((s, i) => s + (Number(i.data.amount) || 0), 0);
   const tile = (h, ic, bg, title, sub, fg) => `<a class="tile" href="#${h}">${icBox(ic, bg, fg)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></a>`;
   const acts = S.activity.slice(0, 3);
+  const bd = bdays(); const bdToday = bd.filter((b) => b.next.date === t);
+  bdToday.forEach((b) => oggi.unshift({ c: '#E879F9', l: `Compleanno di ${b.data.name}${b.data.noYear ? '' : ` (${b.next.age} anni)`}`, r: '' }));
+  const soonB = bd.filter((b) => b.next.date !== t && daysTo(b.next.date) <= 7);
+  const soonS = items('scadenza').filter(scadAlert).sort((a, b) => (a.data.date > b.data.date ? 1 : -1));
+  const alerts = [...soonS.map((i) => { const n = daysTo(i.data.date); const c = SCAD_CAT[i.data.cat] || SCAD_CAT.altro; return { id: i.id, ic: c.icon, bg: c.color, t: i.data.title, s: n < 0 ? 'Scaduta ' + inDays(n).toLowerCase() : 'Scade ' + inDays(n).toLowerCase(), red: n <= 3 }; }), ...soonB.map((b) => ({ href: 'compleanni', ic: 'gift', bg: '#C026D3', t: `Compleanno di ${b.data.name}`, s: `${inDays(daysTo(b.next.date))}${b.data.noYear ? '' : ` · compie ${b.next.age} anni`}` }))];
+  const nScad = items('scadenza').filter((i) => !i.data.done).length;
+  const nextB = bd[0];
   return `<div class="screen">
     <div class="top"><div class="grow"><p class="sub">${fmtDay(t)}</p><h1>Ciao, ${esc(m0.name)}</h1></div><a href="#famiglia" aria-label="Famiglia" style="text-decoration:none">${av(m0.id).replace('class="av" style="', 'class="av" style="width:44px;height:44px;font-size:16px;')}</a></div>
     <div class="dark"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:15px">Oggi in famiglia</h2><a href="#settimana" style="font-size:13px;font-weight:700;color:#fff">Settimana</a></div>
       ${oggi.length ? oggi.map((o) => `<div style="display:flex;align-items:center;gap:10px"><span class="dot" style="background:${o.c}"></span><span style="font-size:14px;flex:1">${esc(o.l)}</span><span style="font-size:13px;color:#D0D5DD">${esc(o.r)}</span></div>`).join('') : '<div style="font-size:14px;color:#D0D5DD">Niente in programma oggi. Tocca + per aggiungere un orario o un appuntamento.</div>'}
     </div>
+    ${alerts.length ? `<div class="card" style="border-color:#FECDCA"><div style="padding:12px 14px 2px;font-size:12px;font-weight:800;color:var(--red);text-transform:uppercase;letter-spacing:.6px">In arrivo</div>${alerts.map((a) => `<${a.href ? `a href="#${a.href}"` : `button data-a="edit" data-id="${a.id}"`} class="row" style="text-decoration:none;color:inherit">${icBox(a.ic, a.bg)}<div class="grow"><div class="t" style="font-size:14px">${esc(a.t)}</div><div class="s" style="${a.red ? 'color:var(--red);font-weight:700' : ''}">${esc(a.s)}</div></div></${a.href ? 'a' : 'button'}>`).join('')}</div>` : ''}
     <div class="tiles">
       ${tile('settimana', 'orari', 'var(--orari)', 'Orari', nTurni ? `${nTurni} al lavoro oggi` : 'Nessun turno oggi')}
       ${tile('settimana', 'app', 'var(--app)', 'Appuntamenti', nApp ? `${nApp} nei prossimi 7 giorni` : 'Nessuno in vista')}
@@ -196,6 +236,8 @@ function viewCasa() {
       ${tile('spesa', 'spesa', 'var(--spesa)', 'Spesa', nSpesa ? `${nSpesa} da prendere` : 'Lista vuota')}
       <a class="tile h" href="#economia">${icBox('eco', 'var(--eco)')}<div class="grow"><div class="t" style="font-size:14px">Economia</div><div class="s" style="${nb && nb.data.due <= addDays(t, 3) ? 'color:var(--red);font-weight:600' : ''}">${nb ? esc(nb.data.name) + ': ' + relDay(nb.data.due) : 'Tutto pagato'}</div></div></a>
       <a class="tile h" href="#salvadanaio">${icBox('salva', 'var(--salva)')}<div class="grow"><div class="t" style="font-size:14px">Salvadanaio</div><div class="s">${euro0(saved)} da parte</div></div></a>
+      <a class="tile h" href="#scadenze">${icBox('alarm', '#0E7490')}<div class="grow"><div class="t" style="font-size:14px">Scadenze</div><div class="s" style="${soonS.length ? 'color:var(--red);font-weight:600' : ''}">${soonS.length ? soonS.length + ' in arrivo' : nScad ? nScad + ' segnate' : 'Nessuna'}</div></div></a>
+      <a class="tile h" href="#compleanni">${icBox('gift', '#C026D3')}<div class="grow"><div class="t" style="font-size:14px">Compleanni</div><div class="s">${nextB ? esc(nextB.data.name.split(' ')[0]) + ': ' + (nextB.next.date === t ? 'oggi!' : relDay(nextB.next.date).toLowerCase()) : 'Aggiungili'}</div></div></a>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:15px;font-weight:800">Ultime novità</h2><a href="#novita" style="font-size:13px;font-weight:700">Vedi tutte</a></div>
     <div class="card">${acts.length ? acts.map(actRow).join('') : '<div class="empty">Ancora nessuna novità.</div>'}</div>
@@ -219,14 +261,15 @@ function viewSettimana() {
   const appRow = (i, showDay) => `<button class="row" data-a="edit" data-id="${i.id}"><div style="width:48px;font-size:13px;font-weight:800">${esc(i.data.time || '—')}</div><div class="grow" style="border-left:3px solid var(--app);padding-left:10px"><div class="t" style="font-size:14px">${esc(i.data.title)}</div><div class="s">${showDay ? relDay(i.data.date) + ' · ' : ''}${esc([mname(i.data.who), i.data.where].filter(Boolean).join(' · ') || '')}</div></div></button>`;
   return `<div class="screen">
     ${top('La settimana', cap(MESI[d0.getMonth()]) + ' ' + d0.getFullYear(), `<button class="btn ghost" data-a="week" data-d="-7" aria-label="Settimana prima">‹</button><button class="btn ghost" data-a="week" data-d="7" aria-label="Settimana dopo">›</button>`, null)}
-    <div class="week">${days.map((d) => { const dd = parseISO(d); const has = apps.some((i) => i.data.date === d); return `<button class="day ${d === sel ? 'on' : ''}" data-a="day" data-d="${d}"><div class="d1">${GG[dd.getDay()]}</div><div class="d2" style="${d === t && d !== sel ? 'color:var(--app)' : ''}">${dd.getDate()}</div>${has ? '<span class="mk"></span>' : ''}</button>`; }).join('')}</div>
+    <div class="week">${days.map((d) => { const dd = parseISO(d); const has = apps.some((i) => i.data.date === d) || bdays().some((x) => x.next.date === d); return `<button class="day ${d === sel ? 'on' : ''}" data-a="day" data-d="${d}"><div class="d1">${GG[dd.getDay()]}</div><div class="d2" style="${d === t && d !== sel ? 'color:var(--app)' : ''}">${dd.getDate()}</div>${has ? '<span class="mk"></span>' : ''}</button>`; }).join('')}</div>
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <div style="display:flex;align-items:center;gap:8px">${icBox('orari', 'var(--orari)').replace('class="ic"', 'class="ic" style="width:28px;height:28px;border-radius:8px;background:var(--orari)"')}<h2 style="margin:0;font-size:15px;flex:1">Orari · ${relDay(sel)}</h2><button class="btn ghost" style="height:36px" data-a="new" data-k="turno">+ Orario</button></div>
       ${turni.length ? `<div style="display:flex;justify-content:space-between;padding-left:72px;font-size:10px;font-weight:600;color:var(--muted)">${ticks.map((h) => `<span>${h}</span>`).join('')}</div>
       ${turni.map((i) => { const s = hm(i.data.start); let e = hm(i.data.end); if (e <= s) e = 24; const c = memberColor(i.data.who); return `<button data-a="edit" data-id="${i.id}" style="display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;text-align:left"><span style="width:64px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis">${esc(mname(i.data.who))}</span><span class="track"><div style="left:${((s - minH) / span) * 100}%;width:${Math.max(((e - s) / span) * 100, 18)}%;background:${c}">${esc(i.data.start)}–${esc(i.data.end)}${i.data.place ? ' · ' + esc(i.data.place) : ''}</div></span></button>`; }).join('')}` : '<div class="empty" style="padding:8px">Nessun orario per questo giorno.</div>'}
     </div>
     <div class="card"><div style="display:flex;align-items:center;gap:8px;padding:14px 14px 4px">${icBox('app', 'var(--app)').replace('class="ic"', 'class="ic" style="width:28px;height:28px;border-radius:8px;background:var(--app)"')}<h2 style="margin:0;font-size:15px;flex:1">Appuntamenti · ${relDay(sel)}</h2><button class="btn ghost" style="height:36px" data-a="new" data-k="appuntamento">+ Nuovo</button></div>
-      ${dayApps.length ? dayApps.map((i) => appRow(i)).join('') : '<div class="empty" style="padding:12px">Nessun appuntamento.</div>'}
+      ${bdays().filter((x) => x.next.date === sel).map((x) => `<a class="row" href="#compleanni" style="text-decoration:none;color:inherit"><div style="width:48px">${svg('gift', '#C026D3', 2.2).replace('<svg', '<svg style="width:20px;height:20px"')}</div><div class="grow" style="border-left:3px solid #C026D3;padding-left:10px"><div class="t" style="font-size:14px">Compleanno di ${esc(x.data.name)}</div><div class="s">${x.data.noYear ? 'Fai gli auguri!' : `Compie ${x.next.age} anni`}</div></div></a>`).join('')}
+      ${dayApps.length ? dayApps.map((i) => appRow(i)).join('') : bdays().some((x) => x.next.date === sel) ? '' : '<div class="empty" style="padding:12px">Nessun appuntamento.</div>'}
     </div>
     ${next.length ? `<h2 class="h2">Prossimi</h2><div class="card">${next.map((i) => appRow(i, true)).join('')}</div>` : ''}
   </div>`;
@@ -236,14 +279,14 @@ function viewNovita() {
   const all = S.activity;
   if (all[0]) ls.set('memo_seen', all[0].created_at);
   const f = S.feedFilter;
-  const groups = { orari: ['turno'], appuntamenti: ['appuntamento'], memo: ['memo'], spesa: ['spesa'], soldi: ['bolletta', 'obiettivo', 'movimento'] };
+  const groups = { orari: ['turno'], appuntamenti: ['appuntamento'], memo: ['memo'], spesa: ['spesa'], soldi: ['bolletta', 'obiettivo', 'movimento'], scadenze: ['scadenza'], compleanni: ['compleanno'] };
   const list = f === 'tutto' ? all : all.filter((a) => groups[f]?.includes(a.kind));
   const byDay = {};
   list.forEach((a) => { const d = iso(new Date(a.created_at)); (byDay[d] = byDay[d] || []).push(a); });
   const chip = (k, l, c) => `<button class="chip ${f === k ? 'on' : ''}" data-a="feed" data-f="${k}">${c ? `<span class="dot" style="background:${c}"></span>` : ''}${l}</button>`;
   return `<div class="screen">
     ${top('Aggiornamenti', S.family?.name || '', '', null)}
-    <div class="chips">${chip('tutto', 'Tutto')}${chip('orari', 'Orari', '#F97316')}${chip('appuntamenti', 'Appuntamenti', '#2563EB')}${chip('memo', 'Memo', '#EAB308')}${chip('spesa', 'Spesa', '#16A34A')}${chip('soldi', 'Soldi', '#7C3AED')}</div>
+    <div class="chips">${chip('tutto', 'Tutto')}${chip('orari', 'Orari', '#F97316')}${chip('appuntamenti', 'Appuntamenti', '#2563EB')}${chip('memo', 'Memo', '#EAB308')}${chip('spesa', 'Spesa', '#16A34A')}${chip('soldi', 'Soldi', '#7C3AED')}${chip('scadenze', 'Scadenze', '#0E7490')}${chip('compleanni', 'Compleanni', '#C026D3')}</div>
     ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, arr]) => `<h2 class="h2">${relDay(d)}</h2><div class="card">${arr.map((a) => { const k = KIND[a.kind] || KIND.famiglia; const tm = new Date(a.created_at); return `<div class="row" style="cursor:default;align-items:flex-start">${icBox(k.icon, k.color, k.fg)}<div class="grow"><div style="font-size:14px;line-height:1.4"><b>${esc(mname(a.by))}</b> ${esc(a.summary)}</div><div class="s" style="margin-top:3px">${pad(tm.getHours())}:${pad(tm.getMinutes())}</div></div></div>`; }).join('')}</div>`).join('') : '<div class="card empty">Nessun aggiornamento qui.</div>'}
   </div>`;
 }
@@ -327,6 +370,32 @@ function viewSalvadanaio() {
   </div>`;
 }
 
+function viewCompleanni() {
+  const bd = bdays(); const t = today();
+  const byMonth = {};
+  bd.forEach((b) => { const k = b.next.date.slice(0, 7); (byMonth[k] = byMonth[k] || []).push(b); });
+  return `<div class="screen">
+    ${top('Compleanni', '', `<button class="btn" data-a="new" data-k="compleanno">${svg('plus', '#fff', 2.6).replace('<svg', '<svg style="width:16px;height:16px"')}Aggiungi</button>`)}
+    ${bd.filter((b) => b.next.date === t).map((b) => `<button data-a="edit" data-id="${b.id}" style="border:0;border-radius:20px;padding:20px;background:#C026D3;color:#fff;text-align:left;display:flex;align-items:center;gap:14px;cursor:pointer">${svg('gift', '#fff', 2).replace('<svg', '<svg style="width:40px;height:40px;flex-shrink:0"')}<span><span style="display:block;font-size:13px;font-weight:600;color:#FAE8FF">Oggi è il compleanno di</span><span style="display:block;font-size:24px;font-weight:800">${esc(b.data.name)}</span>${b.data.noYear ? '' : `<span style="font-size:14px;color:#FAE8FF">compie ${b.next.age} anni</span>`}</span></button>`).join('')}
+    ${bd.length ? Object.entries(byMonth).map(([k, arr]) => { const d = parseISO(k + '-01'); return `<h2 class="h2">${cap(MESI[d.getMonth()])} ${d.getFullYear()}</h2><div class="card">${arr.map((b) => { const n = daysTo(b.next.date); const dd = parseISO(b.next.date); return `<button class="row" data-a="edit" data-id="${b.id}"><span class="ic" style="background:#FAE8FF;flex-direction:column;gap:0;line-height:1.1"><b style="font-size:16px;color:#86198F">${dd.getDate()}</b><span style="font-size:9px;font-weight:700;color:#86198F">${GG[dd.getDay()]}</span></span><div class="grow"><div class="t" style="font-size:15px">${esc(b.data.name)}</div><div class="s">${[b.data.noYear ? '' : `Compie ${b.next.age} anni`, b.data.note || ''].filter(Boolean).map(esc).join(' · ')}</div></div><span class="pill" style="background:${n <= 7 ? '#FAE8FF' : '#F2F4F7'};color:${n <= 7 ? '#86198F' : '#344054'}">${n === 0 ? 'Oggi!' : inDays(n)}</span></button>`; }).join('')}</div>`; }).join('') : '<div class="card empty">Aggiungi i compleanni di famiglia e amici: li vedrai qui e in Casa una settimana prima.</div>'}
+  </div>`;
+}
+
+function viewScadenze() {
+  const all = items('scadenza');
+  const open = all.filter((i) => !i.data.done).sort((a, b) => (a.data.date > b.data.date ? 1 : -1));
+  const done = all.filter((i) => i.data.done).sort((a, b) => ((b.data.done_on || '') > (a.data.done_on || '') ? 1 : -1)).slice(0, 10);
+  const row = (i) => { const c = SCAD_CAT[i.data.cat] || SCAD_CAT.altro; const n = daysTo(i.data.date); const al = scadAlert(i);
+    return `<button class="row" data-a="edit" data-id="${i.id}">${icBox(c.icon, c.color)}<div class="grow"><div class="t" style="font-size:14px;${i.data.done ? 'color:var(--muted)' : ''}">${esc(i.data.title)}</div><div class="s">${esc(dateText(i.data.date))}${Number(i.data.repeat) ? ' · ' + SCAD_REP[i.data.repeat].toLowerCase() : ''}</div></div>${i.data.done ? `<span class="pill" style="background:#ECFDF3;color:#05603A">Fatta</span>` : `<span class="pill" style="background:${al ? '#FEF3F2' : '#F2F4F7'};color:${al ? '#B42318' : '#344054'}">${n < 0 ? 'Scaduta' : cap(inDays(n))}</span>`}</button>`; };
+  return `<div class="screen">
+    ${top('Scadenze', '', `<button class="btn" data-a="new" data-k="scadenza">${svg('plus', '#fff', 2.6).replace('<svg', '<svg style="width:16px;height:16px"')}Aggiungi</button>`)}
+    <div class="note" style="background:#ECFEFF;color:#155E75">Bollo, revisione, assicurazione, carta d'identità, passaporto, visite… Ognuna compare in Casa qualche giorno prima, come scegli tu.</div>
+    <h2 class="h2">Da fare</h2>
+    <div class="card">${open.length ? open.map(row).join('') : '<div class="empty">Nessuna scadenza segnata.</div>'}</div>
+    ${done.length ? `<h2 class="h2">Fatte di recente</h2><div class="card">${done.map(row).join('')}</div>` : ''}
+  </div>`;
+}
+
 function viewFamiglia() {
   const m0 = me(); const list = memberList(); const link = joinLink();
   const ago = (ts) => { if (!ts) return ''; const m = (Date.now() - new Date(ts)) / 6e4; if (m < 5) return 'Attivo ora'; if (m < 60) return `Attivo ${Math.round(m)} min fa`; if (m < 1440) return `Attivo ${Math.round(m / 60)} h fa`; return `Attivo ${Math.round(m / 1440)} g fa`; };
@@ -359,7 +428,7 @@ function dateField(id, name, label, value, opt = {}) {
   return `<div class="field"><label for="${id}">${label}</label>
     <label class="dt">${svg('app', '#101828', 2).replace('<svg', '<svg class="dti"')}<span class="dtv ${value ? '' : 'ph'}" data-for="${id}">${value ? esc(dateText(value)) : 'Nessuna data'}</span><span class="dtag" data-for="${id}">${esc(dateTag(value))}</span>
     <input class="dtin" type="date" id="${id}" name="${name}" value="${esc(value || '')}" ${opt.required ? 'required' : ''}></label>
-    <div class="dchips">${opt.optional ? chip('', 'Nessuna') : ''}${days.map((d, i) => { const dd = parseISO(d); return chip(d, i === 0 ? 'Oggi' : i === 1 ? 'Domani' : `${GG[dd.getDay()].charAt(0) + GG[dd.getDay()].slice(1).toLowerCase()} ${dd.getDate()}`); }).join('')}</div></div>`;
+    ${opt.noChips ? '' : `<div class="dchips">${opt.optional ? chip('', 'Nessuna') : ''}${days.map((d, i) => { const dd = parseISO(d); return chip(d, i === 0 ? 'Oggi' : i === 1 ? 'Domani' : `${GG[dd.getDay()].charAt(0) + GG[dd.getDay()].slice(1).toLowerCase()} ${dd.getDate()}`); }).join('')}</div>`}</div>`;
 }
 function timeField(id, name, label, value, opt = {}) {
   return `<div class="field"><label for="${id}">${label}</label>
@@ -387,7 +456,7 @@ function sheetHTML() {
   switch (s.kind) {
     case 'pick': {
       const p = (k, ic, bg, l, fg) => `<button type="button" class="tile" data-a="new" data-k="${k}">${icBox(ic, bg, fg)}<div class="t" style="font-size:14px">${l}</div></button>`;
-      return `${head('Cosa vuoi aggiungere?')}<div class="pick">${p('turno', 'orari', 'var(--orari)', 'Orario di lavoro')}${p('appuntamento', 'app', 'var(--app)', 'Appuntamento')}${p('memo', 'memo', 'var(--memo)', 'Memo', '#101828')}${p('spesa', 'spesa', 'var(--spesa)', 'Cosa da comprare')}${p('bolletta', 'eco', 'var(--eco)', 'Spesa fissa')}${p('movimento', 'salva', 'var(--salva)', 'Salvadanaio')}</div>`;
+      return `${head('Cosa vuoi aggiungere?')}<div class="pick">${p('turno', 'orari', 'var(--orari)', 'Orario di lavoro')}${p('appuntamento', 'app', 'var(--app)', 'Appuntamento')}${p('memo', 'memo', 'var(--memo)', 'Memo', '#101828')}${p('spesa', 'spesa', 'var(--spesa)', 'Cosa da comprare')}${p('bolletta', 'eco', 'var(--eco)', 'Spesa fissa')}${p('movimento', 'salva', 'var(--salva)', 'Salvadanaio')}${p('scadenza', 'alarm', '#0E7490', 'Scadenza')}${p('compleanno', 'gift', '#C026D3', 'Compleanno')}</div>`;
     }
     case 'turno': return `${head(it ? 'Modifica orario' : 'Nuovo orario di lavoro')}
       ${f('f-who', 'Chi', `<select class="input" id="f-who" name="who">${memberOpts(d.who || myId)}</select>`)}
@@ -451,6 +520,21 @@ function sheetHTML() {
     case 'paste': return `${head('Incolla il link')}
       ${f('f-l', 'Link di invito', `<input class="input" id="f-l" name="link" placeholder="https://…?f=…" required>`)}
       <button class="btn big">Continua</button>`;
+    case 'compleanno': return `${head(it ? 'Compleanno' : 'Nuovo compleanno')}
+      ${f('f-n', 'Di chi', `<input class="input" id="f-n" name="name" value="${esc(d.name || '')}" placeholder="Es. Nonna Anna" required>`)}
+      ${dateField('f-bd', 'date', 'Data di nascita', d.date || '', { required: true, noChips: true })}
+      <label style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600"><input type="checkbox" name="noYear" ${d.noYear ? 'checked' : ''} style="width:22px;height:22px"> Non so l'anno (non mostrare l'età)</label>
+      ${f('f-no', 'Nota (facoltativa)', `<input class="input" id="f-no" name="note" value="${esc(d.note || '')}" placeholder="Es. idea regalo">`)}
+      <button class="btn big">Salva</button>${del}`;
+    case 'scadenza': return `${head(it ? 'Scadenza' : 'Nuova scadenza')}
+      ${it && !d.done ? `<button type="button" class="btn big" style="background:var(--spesa)" data-a="scad-done" data-id="${it.id}">${svg('check', '#fff', 2.8).replace('<svg', '<svg style="width:18px;height:18px"')}${Number(d.repeat) ? 'Fatto, passa alla prossima' : 'Segna come fatta'}</button>` : ''}
+      ${it && d.done ? `<button type="button" class="btn ghost big" data-a="scad-undo" data-id="${it.id}">Fatta · rimetti da fare</button>` : ''}
+      ${f('f-t', 'Cosa', `<input class="input" id="f-t" name="title" value="${esc(d.title || '')}" placeholder="Es. Bollo auto, Revisione, Carta d'identità" required>`)}
+      ${f('f-c', 'Tipo', `<select class="input" id="f-c" name="cat">${Object.entries(SCAD_CAT).map(([k, v]) => opt(k, v.label, d.cat || 'auto')).join('')}</select>`)}
+      ${dateField('f-sd', 'date', 'Scade il', d.date || '', { required: true, noChips: true })}
+      ${f('f-r', 'Avvisami', `<select class="input" id="f-r" name="remind">${[[3, '3 giorni prima'], [7, '1 settimana prima'], [14, '2 settimane prima'], [30, '1 mese prima'], [60, '2 mesi prima']].map(([v, l]) => opt(v, l, d.remind ?? 14)).join('')}</select>`)}${f('f-rp', 'Si ripete', `<select class="input" id="f-rp" name="repeat">${Object.entries(SCAD_REP).map(([k, v]) => opt(k, v, d.repeat ?? 12)).join('')}</select>`)}
+      ${f('f-no', 'Nota (facoltativa)', `<input class="input" id="f-no" name="note" value="${esc(d.note || '')}" placeholder="Es. targa, numero documento">`)}
+      <button class="btn big">Salva</button>${del}`;
     case 'famname': return `${head('Nome della famiglia')}
       ${f('f-fn', 'Nome', `<input class="input" id="f-fn" name="family" value="${esc(S.family?.name || '')}" required>`)}
       <button class="btn big">Salva</button>`;
@@ -495,6 +579,8 @@ async function submitSheet(fd) {
   if (k === 'bolletta') { const data = { ...old, name: v.name.trim(), cat: v.cat, amount: num(v.amount), due: v.due, freq: Number(v.freq), payer: v.payer, paid: !!old.paid }; return act(() => save('bolletta', data, `${it ? 'ha modificato' : 'ha aggiunto'} la spesa fissa «${data.name}» (${euro(data.amount)}, scade ${relDay(data.due).toLowerCase()})`, it?.id)); }
   if (k === 'obiettivo') { const data = { name: v.name.trim(), target: num(v.target), color: v.color }; return act(() => save('obiettivo', data, `${it ? 'ha modificato' : 'ha creato'} l'obiettivo «${data.name}»`, it?.id)); }
   if (k === 'movimento') { const amt = Math.abs(num(v.amount)) * Number(v.sign); if (!amt) return toast('Scrivi un importo'); const gn = items('obiettivo').find((g) => g.id === v.goal)?.data.name; const data = { amount: amt, goal: v.goal, note: v.note.trim(), date: old.date || today() }; return act(() => save('movimento', data, it ? `ha modificato un movimento del salvadanaio` : amt > 0 ? `ha messo da parte ${euro(amt)}${gn ? ' per «' + gn + '»' : ''}` : `ha prelevato ${euro(-amt)} dal salvadanaio${gn ? ' («' + gn + '»)' : ''}`, it?.id)); }
+  if (k === 'compleanno') { if (!v.date) return toast('Scegli la data'); const data = { name: v.name.trim(), date: v.date, noYear: !!v.noYear, note: v.note.trim() }; const dd = parseISO(data.date); return act(() => save('compleanno', data, it ? `ha modificato il compleanno di ${data.name}` : `ha aggiunto il compleanno di ${data.name} (${dd.getDate()} ${MESI[dd.getMonth()]})`, it?.id)); }
+  if (k === 'scadenza') { if (!v.date) return toast('Scegli la data'); const data = { ...old, title: v.title.trim(), cat: v.cat, date: v.date, remind: Number(v.remind), repeat: Number(v.repeat), note: v.note.trim(), done: !!old.done }; return act(() => save('scadenza', data, `${it ? 'ha modificato' : 'ha aggiunto'} la scadenza «${data.title}» (${dateText(data.date).toLowerCase()})`, it?.id)); }
   if (k === 'famname') return act(() => api('rename_family', { p_token: S.session.token, p_name: v.family }));
   if (k === 'profilo') return act(() => api('update_me', { p_token: S.session.token, p_name: v.name, p_color: v.color || me().color }));
   if (k === 'password') return act(async () => { await api('change_password', { p_token: S.session.token, p_password: v.password, p_new_link: !!v.newlink }); toast(v.newlink ? 'Password e link cambiati: manda il link nuovo' : 'Password cambiata'); });
@@ -525,6 +611,8 @@ document.addEventListener('click', async (e) => {
     case 'delete': return openSheet({ kind: 'confirm', id });
     case 'really-delete': { const k = KIND[it.kind]; const name = it.data.name || it.data.title || it.data.text || (it.kind === 'turno' ? `orario di ${mname(it.data.who)}` : 'un movimento'); return act(() => del(id, `ha eliminato ${k ? k.label.toLowerCase() + ' ' : ''}«${String(name).slice(0, 60)}»`)); }
     case 'pay': return act(async () => { const d = it.data; await save('bolletta', { ...d, paid: true, paid_on: today() }, `ha pagato «${d.name}» (${euro(d.amount)})`, id); if (Number(d.freq) > 0) await save('bolletta', { ...d, paid: false, paid_on: null, due: nextDue(d.due, Number(d.freq)) }, ''); });
+    case 'scad-done': return act(async () => { const d = it.data; const r = Number(d.repeat); if (r > 0) await save('scadenza', { ...d, date: nextDue(d.date, r) }, `ha fatto «${d.title}»: la prossima è ${dateText(nextDue(d.date, r)).toLowerCase()}`, id); else await save('scadenza', { ...d, done: true, done_on: today() }, `ha fatto «${d.title}»`, id); });
+    case 'scad-undo': return act(() => save('scadenza', { ...it.data, done: false, done_on: null }, '', id));
     case 'unpay': return act(() => save('bolletta', { ...it.data, paid: false, paid_on: null }, '', id));
     case 'install': return openSheet({ kind: 'install' });
     case 'copy': try { await navigator.clipboard.writeText(joinLink()); toast('Link copiato'); } catch { toast('Tieni premuto sul link per copiarlo'); } return;
@@ -562,7 +650,7 @@ function render() {
   if (!S.session) { if (!document.querySelector('.access') || S.formError !== null || S.joinInfo) { const vals = {}; document.querySelectorAll('.access input').forEach((i) => (vals[i.id] = i.value)); $app.innerHTML = viewAccess(); Object.entries(vals).forEach(([id, v]) => { const el = document.getElementById(id); if (el && v) el.value = v; }); bindForms($app); if (keepFocus) document.getElementById(keepFocus)?.focus(); } return; }
   if (!S.loaded) { $app.innerHTML = `<div class="screen nonav"><div style="padding-top:30vh;display:flex;flex-direction:column;align-items:center;gap:16px">${logo()}<div class="empty">${S.error ? esc(S.error) + '<br><br><button class="btn" data-a="retry">Riprova</button>' : 'Caricamento…'}</div></div></div>`; return; }
   const r = route();
-  const views = { casa: viewCasa, settimana: viewSettimana, novita: viewNovita, spesa: viewSpesa, memo: viewMemo, economia: viewEconomia, salvadanaio: viewSalvadanaio, famiglia: viewFamiglia };
+  const views = { compleanni: viewCompleanni, scadenze: viewScadenze, casa: viewCasa, settimana: viewSettimana, novita: viewNovita, spesa: viewSpesa, memo: viewMemo, economia: viewEconomia, salvadanaio: viewSalvadanaio, famiglia: viewFamiglia };
   const y = window.scrollY;
   $app.innerHTML = (views[r] || viewCasa)() + nav(r);
   bindForms($app);
@@ -571,7 +659,7 @@ function render() {
 }
 window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (S.session && !document.hidden && !S.sheet && document.activeElement?.tagName !== 'INPUT') refresh(); }, 15000);
+setInterval(() => { if (S.session && !document.hidden && !S.sheet && document.activeElement?.tagName !== 'INPUT') refresh(); }, 20000);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-a=retry]')) { S.error = null; render(); refresh(); } });
 (() => { const f = new URLSearchParams(location.search).get('f'); if (f && S.session && S.session.slug !== f) saveSession(null); else if (f && S.session) history.replaceState(null, '', location.pathname + location.hash); })();
 ['gesturestart', 'gesturechange'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
