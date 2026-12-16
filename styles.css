@@ -106,3 +106,12 @@ body{touch-action:pan-x pan-y}
 .dchips::-webkit-scrollbar{display:none}
 .dchip{flex:none;height:36px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 12px;font-size:13px;font-weight:700;color:var(--ink2);cursor:pointer}
 .dchip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.daybox{overflow:hidden}
+.daybox .dayhead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#F9FAFB;border-bottom:1px solid var(--line)}
+.daybox .dayhead h2{margin:0;font-size:15px;font-weight:800}
+.daybox .dayhead span{font-size:12px;font-weight:700;color:var(--muted)}
+.daybox.today{border-color:#101828}
+.daybox.today .dayhead{background:#101828;color:#fff;border-bottom:0}
+.daybox.today .dayhead span{color:#D0D5DD}
+.daybox .row+.row{border-top:1px solid var(--line)}
+.daybox .more{width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:12px;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer}

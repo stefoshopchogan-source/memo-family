@@ -215,7 +215,7 @@ function viewCasa() {
   const nb = bills[0];
   const saved = items('movimento').reduce((s, i) => s + (Number(i.data.amount) || 0), 0);
   const tile = (h, ic, bg, title, sub, fg) => `<a class="tile" href="#${h}">${icBox(ic, bg, fg)}<div><div class="t">${title}</div><div class="s">${sub}</div></div></a>`;
-  const acts = S.activity.slice(0, 3);
+  const acts = mergeActs(S.activity).slice(0, 3);
   const bd = bdays(); const bdToday = bd.filter((b) => b.next.date === t);
   bdToday.forEach((b) => oggi.unshift({ c: '#E879F9', l: `Compleanno di ${b.data.name}${b.data.noYear ? '' : ` (${b.next.age} anni)`}`, r: '' }));
   const soonB = bd.filter((b) => b.next.date !== t && daysTo(b.next.date) <= 7);
@@ -275,19 +275,44 @@ function viewSettimana() {
   </div>`;
 }
 
+function mergeActs(list) {
+  const out = [];
+  const pat = [[/^ha aggiunto (.+) alla spesa$/, (n, xs) => `ha aggiunto ${n} cose alla spesa: ${xs.join(', ')}`], [/^ha preso (.+)$/, (n, xs) => `ha preso ${xs.join(', ')}`]];
+  for (const a of list) {
+    const prev = out[out.length - 1];
+    let done = false;
+    if (prev && a.kind === 'spesa' && prev.kind === 'spesa' && prev.by === a.by && Math.abs(new Date(prev.created_at) - new Date(a.created_at)) < 36e5) {
+      for (const [re, fmt] of pat) {
+        const m = a.summary.match(re); const pm = (prev._items ? prev._pat === re : prev.summary.match(re));
+        if (m && pm) { if (!prev._items) { prev._items = [prev.summary.match(re)[1]]; prev._pat = re; prev._fmt = fmt; } prev._items.push(m[1]); prev.summary = fmt(prev._items.length, [...prev._items].reverse()); done = true; break; }
+      }
+    }
+    if (!done) out.push({ ...a });
+  }
+  return out;
+}
 function viewNovita() {
   const all = S.activity;
+  if (S.novitaSeen == null) S.novitaSeen = ls.get('memo_seen') || '';
   if (all[0]) ls.set('memo_seen', all[0].created_at);
   const f = S.feedFilter;
   const groups = { orari: ['turno'], appuntamenti: ['appuntamento'], memo: ['memo'], spesa: ['spesa'], soldi: ['bolletta', 'obiettivo', 'movimento'], scadenze: ['scadenza'], compleanni: ['compleanno'] };
-  const list = f === 'tutto' ? all : all.filter((a) => groups[f]?.includes(a.kind));
+  const list = mergeActs(f === 'tutto' ? all : all.filter((a) => groups[f]?.includes(a.kind)));
   const byDay = {};
   list.forEach((a) => { const d = iso(new Date(a.created_at)); (byDay[d] = byDay[d] || []).push(a); });
+  const t = today();
+  const label = (d) => (d === t ? 'Oggi' : d === addDays(t, -1) ? 'Ieri' : dateText(d));
   const chip = (k, l, c) => `<button class="chip ${f === k ? 'on' : ''}" data-a="feed" data-f="${k}">${c ? `<span class="dot" style="background:${c}"></span>` : ''}${l}</button>`;
+  S.openDays = S.openDays || {};
+  const row = (a) => { const k = KIND[a.kind] || KIND.famiglia; const tm = new Date(a.created_at); const isNew = a.created_at > S.novitaSeen && a.by !== S.myId; return `<div class="row" style="cursor:default;align-items:flex-start">${icBox(k.icon, k.color, k.fg)}<div class="grow"><div style="font-size:14px;line-height:1.4"><b>${esc(mname(a.by))}</b> ${esc(a.summary)}</div><div class="s" style="margin-top:3px">${pad(tm.getHours())}:${pad(tm.getMinutes())}</div></div>${isNew ? '<span class="dot" style="background:#F04438;margin-top:6px" aria-label="Nuovo"></span>' : ''}</div>`; };
+  const box = ([d, arr]) => {
+    const isToday = d === t; const limit = isToday || S.openDays[d] ? arr.length : 4; const more = arr.length - limit;
+    return `<section class="card daybox ${isToday ? 'today' : ''}"><div class="dayhead"><h2>${label(d)}</h2><span>${arr.length} ${arr.length === 1 ? 'novità' : 'novità'}</span></div>${arr.slice(0, limit).map(row).join('')}${more > 0 ? `<button class="more" data-a="openday" data-d="${d}">Mostra altre ${more}</button>` : ''}</section>`;
+  };
   return `<div class="screen">
     ${top('Aggiornamenti', S.family?.name || '', '', null)}
     <div class="chips">${chip('tutto', 'Tutto')}${chip('orari', 'Orari', '#F97316')}${chip('appuntamenti', 'Appuntamenti', '#2563EB')}${chip('memo', 'Memo', '#EAB308')}${chip('spesa', 'Spesa', '#16A34A')}${chip('soldi', 'Soldi', '#7C3AED')}${chip('scadenze', 'Scadenze', '#0E7490')}${chip('compleanni', 'Compleanni', '#C026D3')}</div>
-    ${Object.keys(byDay).length ? Object.entries(byDay).map(([d, arr]) => `<h2 class="h2">${relDay(d)}</h2><div class="card">${arr.map((a) => { const k = KIND[a.kind] || KIND.famiglia; const tm = new Date(a.created_at); return `<div class="row" style="cursor:default;align-items:flex-start">${icBox(k.icon, k.color, k.fg)}<div class="grow"><div style="font-size:14px;line-height:1.4"><b>${esc(mname(a.by))}</b> ${esc(a.summary)}</div><div class="s" style="margin-top:3px">${pad(tm.getHours())}:${pad(tm.getMinutes())}</div></div></div>`; }).join('')}</div>`).join('') : '<div class="card empty">Nessun aggiornamento qui.</div>'}
+    ${Object.keys(byDay).length ? Object.entries(byDay).map(box).join('') : '<div class="card empty">Nessun aggiornamento qui.</div>'}
   </div>`;
 }
 
@@ -604,6 +629,7 @@ document.addEventListener('click', async (e) => {
     case 'day': S.selDay = b.dataset.d; return render();
     case 'week': S.selDay = addDays(S.selDay, Number(b.dataset.d)); return render();
     case 'feed': S.feedFilter = b.dataset.f; return render();
+    case 'openday': S.openDays[b.dataset.d] = true; return render();
     case 'memof': S.memoFilter = b.dataset.f; return render();
     case 'toggle-spesa': { const d = { ...it.data, done: !it.data.done }; it.data = d; render(); return act(() => save('spesa', d, d.done ? `ha preso ${d.name}` : '', id)); }
     case 'clear-spesa': return act(async () => { const done = items('spesa').filter((i) => i.data.done); for (let i = 0; i < done.length; i++) await del(done[i].id, i === 0 ? `ha tolto ${done.length} cose già prese dalla spesa` : ''); });
@@ -657,7 +683,7 @@ function render() {
   window.scrollTo(0, y);
   if (keepFocus === 'sq') document.getElementById('sq')?.focus();
 }
-window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { S.novitaSeen = null; closeSheet(); render(); window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (S.session && !document.hidden && !S.sheet && document.activeElement?.tagName !== 'INPUT') refresh(); }, 20000);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-a=retry]')) { S.error = null; render(); refresh(); } });
