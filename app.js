@@ -25,6 +25,7 @@ const timeAgo = (ts) => { const d = new Date(ts); const m = Math.round((Date.now
 const hm = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h + (m || 0) / 60; };
 
 const ICON = {
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   orari: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   app: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   memo: '<path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h4"/>',
@@ -203,9 +204,11 @@ const logo = () => `<div class="logo"><span style="background:#F97316"></span><s
 function viewCasa() {
   const t = today();
   const m0 = me();
-  const turni = items('turno').filter((i) => i.data.date === t).sort((a, b) => hm(a.data.start) - hm(b.data.start));
+  const allT = items('turno').filter((i) => i.data.date === t);
+  const turni = allT.filter((i) => !i.data.rest).sort((a, b) => hm(a.data.start) - hm(b.data.start));
+  const riposi = allT.filter((i) => i.data.rest);
   const apps = items('appuntamento').filter((i) => i.data.date === t).sort((a, b) => hm(a.data.time) - hm(b.data.time));
-  const oggi = [...turni.map((i) => ({ c: 'var(--orari)', l: `${mname(i.data.who)} ${i.data.place ? '· ' + i.data.place : 'al lavoro'}`, r: `${i.data.start}–${i.data.end}` })), ...apps.map((i) => ({ c: '#3B82F6', l: i.data.title, r: i.data.time || '' }))];
+  const oggi = [...turni.map((i) => ({ c: 'var(--orari)', l: `${mname(i.data.who)} ${i.data.place ? '· ' + i.data.place : 'al lavoro'}`, r: `${i.data.start}–${i.data.end}` })), ...riposi.map((i) => ({ c: '#98A2B3', l: `${mname(i.data.who)} a riposo`, r: '' })), ...apps.map((i) => ({ c: '#3B82F6', l: i.data.title, r: i.data.time || '' }))];
   const weekEnd = addDays(t, 7);
   const nApp = items('appuntamento').filter((i) => i.data.date >= t && i.data.date < weekEnd).length;
   const nMemo = items('memo').filter((i) => !i.data.done).length;
@@ -251,7 +254,9 @@ function viewSettimana() {
   const days = [...Array(7)].map((_, i) => addDays(mon, i));
   const apps = items('appuntamento');
   const sel = S.selDay;
-  const turni = items('turno').filter((i) => i.data.date === sel).sort((a, b) => hm(a.data.start) - hm(b.data.start));
+  const allT = items('turno').filter((i) => i.data.date === sel);
+  const turni = allT.filter((i) => !i.data.rest).sort((a, b) => hm(a.data.start) - hm(b.data.start));
+  const riposi = allT.filter((i) => i.data.rest);
   const dayApps = apps.filter((i) => i.data.date === sel).sort((a, b) => hm(a.data.time) - hm(b.data.time));
   const next = apps.filter((i) => i.data.date > sel).sort((a, b) => (a.data.date + a.data.time > b.data.date + b.data.time ? 1 : -1)).slice(0, 4);
   const minH = Math.min(6, ...turni.map((x) => Math.floor(hm(x.data.start)))); const maxH = Math.max(22, ...turni.map((x) => Math.ceil(hm(x.data.end) < hm(x.data.start) ? 24 : hm(x.data.end))));
@@ -265,7 +270,9 @@ function viewSettimana() {
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px">
       <div style="display:flex;align-items:center;gap:8px">${icBox('orari', 'var(--orari)').replace('class="ic"', 'class="ic" style="width:28px;height:28px;border-radius:8px;background:var(--orari)"')}<h2 style="margin:0;font-size:15px;flex:1">Orari · ${relDay(sel)}</h2><button class="btn ghost" style="height:36px" data-a="new" data-k="turno">+ Orario</button></div>
       ${turni.length ? `<div style="display:flex;justify-content:space-between;padding-left:72px;font-size:10px;font-weight:600;color:var(--muted)">${ticks.map((h) => `<span>${h}</span>`).join('')}</div>
-      ${turni.map((i) => { const s = hm(i.data.start); let e = hm(i.data.end); if (e <= s) e = 24; const c = memberColor(i.data.who); return `<button data-a="edit" data-id="${i.id}" style="display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;text-align:left"><span style="width:64px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis">${esc(mname(i.data.who))}</span><span class="track"><div style="left:${((s - minH) / span) * 100}%;width:${Math.max(((e - s) / span) * 100, 18)}%;background:${c}">${esc(i.data.start)}–${esc(i.data.end)}${i.data.place ? ' · ' + esc(i.data.place) : ''}</div></span></button>`; }).join('')}` : '<div class="empty" style="padding:8px">Nessun orario per questo giorno.</div>'}
+      ${turni.map((i) => { const s = hm(i.data.start); let e = hm(i.data.end); if (e <= s) e = 24; const c = memberColor(i.data.who); return `<button data-a="edit" data-id="${i.id}" style="display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;text-align:left"><span style="width:64px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis">${esc(mname(i.data.who))}</span><span class="track"><div style="left:${((s - minH) / span) * 100}%;width:${Math.max(((e - s) / span) * 100, 18)}%;background:${c}">${esc(i.data.start)}–${esc(i.data.end)} · ${fmtH(shiftHours(i.data))}${i.data.place ? ' · ' + esc(i.data.place) : ''}</div></span></button>`; }).join('')}` : ''}
+      ${riposi.map((i) => `<button data-a="edit" data-id="${i.id}" style="display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;text-align:left"><span style="width:64px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis">${esc(mname(i.data.who))}</span><span class="track rest">${svg('moon', '#667085', 2.2).replace('<svg', '<svg style="width:14px;height:14px"')}Riposo</span></button>`).join('')}
+      ${allT.length ? '' : '<div class="empty" style="padding:8px">Nessun orario per questo giorno.</div>'}
     </div>
     <div class="card"><div style="display:flex;align-items:center;gap:8px;padding:14px 14px 4px">${icBox('app', 'var(--app)').replace('class="ic"', 'class="ic" style="width:28px;height:28px;border-radius:8px;background:var(--app)"')}<h2 style="margin:0;font-size:15px;flex:1">Appuntamenti · ${relDay(sel)}</h2><button class="btn ghost" style="height:36px" data-a="new" data-k="appuntamento">+ Nuovo</button></div>
       ${bdays().filter((x) => x.next.date === sel).map((x) => `<a class="row" href="#compleanni" style="text-decoration:none;color:inherit"><div style="width:48px">${svg('gift', '#C026D3', 2.2).replace('<svg', '<svg style="width:20px;height:20px"')}</div><div class="grow" style="border-left:3px solid #C026D3;padding-left:10px"><div class="t" style="font-size:14px">Compleanno di ${esc(x.data.name)}</div><div class="s">${x.data.noYear ? 'Fai gli auguri!' : `Compie ${x.next.age} anni`}</div></div></a>`).join('')}
@@ -467,6 +474,19 @@ function syncDT(input) {
   document.querySelectorAll(`.dchip[data-for="${id}"]`).forEach((c) => c.classList.toggle('on', c.dataset.d === v));
 }
 
+// ---------- ore di lavoro ----------
+const fmtH = (h) => { const n = Math.round(h * 4) / 4; return (Number.isInteger(n) ? String(n) : String(n).replace('.', ',')) + ' h'; };
+const toHM = (x) => { const m = ((Math.round(x * 60) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const shiftHours = (d) => { if (d.rest) return 0; if (d.hours != null && d.hours !== '') return Number(d.hours); if (!d.start || !d.end) return 0; let h = hm(d.end) - hm(d.start); if (h <= 0) h += 24; return Math.round(h * 4) / 4; };
+const shiftText = (d) => d.rest ? 'Riposo' : `${d.start}–${d.end}`;
+function syncHours(from) {
+  const s = document.getElementById('f-s'), e = document.getElementById('f-e'), h = document.getElementById('f-h'); if (!s || !e || !h) return;
+  if (from === 'end') { if (s.value && e.value) { let x = hm(e.value) - hm(s.value); if (x <= 0) x += 24; h.value = Math.round(x * 4) / 4; } }
+  else if (s.value) { e.value = toHM(hm(s.value) + Number(h.value || 0)); syncDT(e); }
+  const lab = document.getElementById('f-hv'); if (lab) lab.textContent = fmtH(Number(h.value || 0));
+  document.querySelectorAll('.hchip').forEach((c) => c.classList.toggle('on', Number(c.dataset.h) === Number(h.value)));
+}
+
 // ---------- fogli (aggiungi / modifica) ----------
 function openSheet(s) { S.sheet = s; renderSheet(); }
 function closeSheet() { S.sheet = null; document.querySelector('.sheet-bg')?.remove(); }
@@ -486,8 +506,15 @@ function sheetHTML() {
     case 'turno': return `${head(it ? 'Modifica orario' : 'Nuovo orario di lavoro')}
       ${f('f-who', 'Chi', `<select class="input" id="f-who" name="who">${memberOpts(d.who || myId)}</select>`)}
       ${dateField('f-date', 'date', 'Giorno', d.date || S.selDay, { required: true })}
-      <div class="two">${timeField('f-s', 'start', 'Dalle', d.start || '08:00', { required: true })}${timeField('f-e', 'end', 'Alle', d.end || '16:00', { required: true })}</div>
+      <input type="hidden" id="f-type" name="type" value="${d.rest ? 'rest' : 'work'}">
+      <div class="seg"><button type="button" class="${d.rest ? '' : 'on'}" data-a="tmode" data-m="work">${svg('orari', 'currentColor', 2.2)}Lavoro</button><button type="button" class="${d.rest ? 'on' : ''}" data-a="tmode" data-m="rest">${svg('moon', 'currentColor', 2.2)}Riposo</button></div>
+      <div class="workonly" ${d.rest ? 'hidden' : ''}>
+      <div class="field"><label>Ore di lavoro</label><input type="hidden" id="f-h" name="hours" value="${esc(String(it ? shiftHours(d) || 8 : 8))}">
+        <div class="hstep"><button type="button" data-a="hstep" data-d="-0.5" aria-label="Meno mezz'ora">−</button><b id="f-hv">${fmtH(it ? shiftHours(d) || 8 : 8)}</b><button type="button" data-a="hstep" data-d="0.5" aria-label="Più mezz'ora">+</button></div>
+        <div class="dchips">${[4, 5, 6, 7, 8, 9, 10, 12].map((h) => `<button type="button" class="dchip hchip ${h === (it ? shiftHours(d) || 8 : 8) ? 'on' : ''}" data-a="hset" data-h="${h}">${h} h</button>`).join('')}</div></div>
+      <div class="two">${timeField('f-s', 'start', 'Dalle', d.start || '08:00')}${timeField('f-e', 'end', 'Alle (si calcola da sola)', d.end || '16:00')}</div>
       ${f('f-p', 'Dove (facoltativo)', `<input class="input" id="f-p" name="place" value="${esc(d.place || '')}" placeholder="Es. Ufficio, Smart working">`)}
+      </div>
       ${it ? '' : f('f-rep', 'Ripeti', `<select class="input" id="f-rep" name="repeat">${opt('0', 'Solo questo giorno')}${opt('5', 'Anche i prossimi 4 giorni lavorativi')}${opt('7', 'Ogni giorno per una settimana')}</select>`)}
       <button class="btn big">Salva</button>${del}`;
     case 'appuntamento': return `${head(it ? 'Modifica appuntamento' : 'Nuovo appuntamento')}
@@ -579,6 +606,8 @@ function renderSheet() {
   document.body.appendChild(bg);
   bindForms(bg);
   bg.querySelectorAll('.dtin').forEach((i) => { i.addEventListener('input', () => syncDT(i)); i.addEventListener('change', () => syncDT(i)); });
+  const fs = bg.querySelector('#f-s'), fe = bg.querySelector('#f-e');
+  if (fs && fe && bg.querySelector('#f-h')) { ['input', 'change'].forEach((ev) => { fs.addEventListener(ev, () => syncHours('start')); fe.addEventListener(ev, () => syncHours('end')); }); }
   const first = bg.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea');
   if (first && !S.sheet.id && !['pick', 'install'].includes(S.sheet.kind)) setTimeout(() => first.focus(), 250);
 }
@@ -588,14 +617,17 @@ async function submitSheet(fd) {
   const v = Object.fromEntries(fd.entries());
   const k = s.kind;
   if (k === 'turno') {
-    const data = { who: v.who, date: v.date, start: v.start, end: v.end, place: v.place.trim() };
-    if (it) return act(() => save('turno', data, `ha modificato l'orario di ${mname(data.who)}: ${relDay(data.date).toLowerCase()} ${data.start}–${data.end}`, it.id));
+    const rest = v.type === 'rest';
+    if (!rest && (!v.start || !v.end)) return toast('Scegli gli orari');
+    const data = rest ? { who: v.who, date: v.date, rest: true } : { who: v.who, date: v.date, start: v.start, end: v.end, hours: Number(v.hours) || shiftHours({ start: v.start, end: v.end }), place: v.place.trim() };
+    const what = (d) => rest ? `il riposo di ${mname(data.who)} ${relDay(d).toLowerCase()}` : `l'orario di ${mname(data.who)}: ${relDay(d).toLowerCase()} ${data.start}–${data.end} (${fmtH(data.hours)})`;
+    if (it) return act(() => save('turno', data, `ha modificato ${what(data.date)}`, it.id));
     const rep = Number(v.repeat || 0);
     return act(async () => {
       const dates = [data.date];
       if (rep === 7) for (let i = 1; i < 7; i++) dates.push(addDays(data.date, i));
       if (rep === 5) { let d = data.date; while (dates.length < 5) { d = addDays(d, 1); const w = parseISO(d).getDay(); if (w !== 0 && w !== 6) dates.push(d); } }
-      for (let i = 0; i < dates.length; i++) await save('turno', { ...data, date: dates[i] }, i === 0 ? `ha inserito l'orario di ${mname(data.who)}: ${relDay(data.date).toLowerCase()} ${data.start}–${data.end}${dates.length > 1 ? ` (e altri ${dates.length - 1} giorni)` : ''}` : '');
+      for (let i = 0; i < dates.length; i++) await save('turno', { ...data, date: dates[i] }, i === 0 ? `${rest ? 'ha segnato' : 'ha inserito'} ${what(data.date)}${dates.length > 1 ? ` (e altri ${dates.length - 1} giorni)` : ''}` : '');
     });
   }
   if (k === 'appuntamento') { const data = { title: v.title.trim(), date: v.date, time: v.time, who: v.who, where: v.where.trim() }; return act(() => save('appuntamento', data, `${it ? 'ha modificato' : 'ha aggiunto'} l'appuntamento «${data.title}» ${relDay(data.date).toLowerCase()}${data.time ? ' alle ' + data.time : ''}`, it?.id)); }
@@ -625,6 +657,9 @@ document.addEventListener('click', async (e) => {
     case 'new': return openSheet({ kind: b.dataset.k, sign: b.dataset.sign ? Number(b.dataset.sign) : undefined, goal: b.dataset.goal });
     case 'edit': return openSheet({ kind: it.kind, id });
     case 'close': return closeSheet();
+    case 'tmode': { const r = b.dataset.m === 'rest'; document.getElementById('f-type').value = r ? 'rest' : 'work'; b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); const w = document.querySelector('.workonly'); if (w) w.hidden = r; return; }
+    case 'hstep': { const h = document.getElementById('f-h'); h.value = Math.min(16, Math.max(0.5, Number(h.value || 0) + Number(b.dataset.d))); return syncHours('hours'); }
+    case 'hset': { document.getElementById('f-h').value = b.dataset.h; return syncHours('hours'); }
     case 'setdate': { const inp = document.getElementById(b.dataset.for); if (inp) { inp.value = b.dataset.d; syncDT(inp); } return; }
     case 'day': S.selDay = b.dataset.d; return render();
     case 'week': S.selDay = addDays(S.selDay, Number(b.dataset.d)); return render();

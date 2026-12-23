@@ -115,3 +115,13 @@ body{touch-action:pan-x pan-y}
 .daybox.today .dayhead span{color:#D0D5DD}
 .daybox .row+.row{border-top:1px solid var(--line)}
 .daybox .more{width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:12px;font-size:14px;font-weight:700;color:var(--ink);cursor:pointer}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#F2F4F7;border-radius:14px;padding:4px}
+.seg button{height:42px;border:0;background:none;border-radius:10px;font:inherit;font-size:14px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.seg button svg{width:16px;height:16px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+.workonly{display:flex;flex-direction:column;gap:inherit}
+.workonly[hidden]{display:none}
+.hstep{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:14px;background:#fff;height:56px;padding:0 6px;margin-bottom:8px}
+.hstep b{font-size:22px;font-weight:800}
+.hstep button{width:44px;height:44px;border:0;border-radius:10px;background:#F2F4F7;font-size:22px;font-weight:700;color:var(--ink);cursor:pointer}
+.track.rest{display:flex;align-items:center;gap:6px;padding-left:10px;font-size:12px;font-weight:700;color:var(--muted);background:repeating-linear-gradient(135deg,#F2F4F7 0 8px,#EAECF0 8px 16px)}
