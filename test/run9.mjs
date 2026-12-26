@@ -1,0 +1,22 @@
+import { chromium } from '/opt/node-tools/node_modules/playwright/index.mjs';
+import fs from 'fs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+const c = await b.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+const U = 'http://localhost:8787/';
+await p.goto(U); await p.waitForTimeout(500);
+await p.fill('#c-fam', 'Casa V'); await p.fill('#c-name', 'Stefano'); await p.fill('#c-pass', 'pizza2026'); await p.click('text=Crea famiglia'); await p.waitForTimeout(800);
+await p.goto(U + '#casa'); await p.waitForTimeout(400); await p.screenshot({ path: 'v1-casa.png' });
+await p.click('.vtag'); await p.waitForTimeout(300); await p.screenshot({ path: 'v2-log.png' }); await p.click('.sheet .xbtn');
+await p.click('[data-a=verok]'); await p.waitForTimeout(200); console.log('banner gone:', !(await p.$('.updok')));
+await p.click('button.plus'); await p.waitForTimeout(200); await p.click('.sheet [data-k=turno]'); await p.waitForTimeout(400);
+await p.$eval('.sheet', (e) => e.scrollTop = 9999); await p.waitForTimeout(200); await p.screenshot({ path: 'v3-scrolled.png' });
+console.log('salva h', await p.$eval('.sheet button.btn.big:not([type=button])', (e) => e.getBoundingClientRect().height));
+// new version while sheet open
+const old = fs.readFileSync('/home/claude/webapp/version.json');
+fs.writeFileSync('/home/claude/webapp/version.json', '{"v":"5"}');
+await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(800);
+await p.click('.sheet .xbtn'); await p.evaluate(() => { location.hash = '#settimana'; }); await p.waitForTimeout(200); await p.evaluate(() => { location.hash = '#casa'; }); await p.waitForTimeout(300);
+await p.screenshot({ path: 'v4-upd.png' }); console.log('upd banner:', !!(await p.$('.upd')));
+fs.writeFileSync('/home/claude/webapp/version.json', old);
+console.log('ERR', JSON.stringify(errs)); await b.close();

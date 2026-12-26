@@ -24,6 +24,15 @@ const num = (v) => { if (typeof v === 'number') return v; const t = String(v ?? 
 const timeAgo = (ts) => { const d = new Date(ts); const m = Math.round((Date.now() - d) / 6e4); if (m < 1) return 'ora'; if (m < 60) return m + ' min'; const t = iso(d); if (t === today()) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; return relDay(t) + ` ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const hm = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h + (m || 0) / 60; };
 
+// ---------- versioni dell'app ----------
+const CHANGES = [
+  { n: '1.9', d: '2026-12-26', t: ['Tasto X per chiudere i fogli, sempre visibile in alto', 'Tasto Salva di nuovo alto come deve essere', "Numero di versione e avviso quando l'app si aggiorna"] },
+  { n: '1.8', d: '2026-12-23', t: ['Orari: ore di lavoro (8 di default) con ora di fine calcolata da sola', 'Orari: giorno di Riposo'] },
+  { n: '1.7', d: '2026-12-16', t: ['Aggiornamenti raggruppati per giorno (oggi, ieri…)', 'Voci della spesa unite'] },
+  { n: '1.6', d: '2026-12-16', t: ['Compleanni e Scadenze', 'Novità in tempo reale'] },
+  { n: '1.5', d: '2026-12-16', t: ['Niente zoom con due dita', 'Date e orari più grandi e chiari'] },
+];
+const APP_N = CHANGES[0].n;
 const ICON = {
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   orari: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -227,7 +236,9 @@ function viewCasa() {
   const nScad = items('scadenza').filter((i) => !i.data.done).length;
   const nextB = bd[0];
   return `<div class="screen">
-    <div class="top"><div class="grow"><p class="sub">${fmtDay(t)}</p><h1>Ciao, ${esc(m0.name)}</h1></div><a href="#famiglia" aria-label="Famiglia" style="text-decoration:none">${av(m0.id).replace('class="av" style="', 'class="av" style="width:44px;height:44px;font-size:16px;')}</a></div>
+    <div class="top"><div class="grow"><p class="sub">${fmtDay(t)} <button class="vtag" data-a="new" data-k="changelog">v${APP_N}</button></p><h1>Ciao, ${esc(m0.name)}</h1></div><a href="#famiglia" aria-label="Famiglia" style="text-decoration:none">${av(m0.id).replace('class="av" style="', 'class="av" style="width:44px;height:44px;font-size:16px;')}</a></div>
+    ${S.newV ? `<button class="upd" data-a="doupdate">${svg('orari', '#fff', 2.2)}<span class="grow"><b>C'è una versione nuova</b><br>Tocca per aggiornare</span></button>` : ''}
+    ${ls.get('memo_ver') !== APP_N ? `<div class="card updok"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">App aggiornata alla v${APP_N}</b><button class="xbtn" data-a="verok" aria-label="Chiudi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><ul>${CHANGES[0].t.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="lnk" data-a="new" data-k="changelog">Tutte le novità dell'app</button></div>` : ''}
     <div class="dark"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:15px">Oggi in famiglia</h2><a href="#settimana" style="font-size:13px;font-weight:700;color:#fff">Settimana</a></div>
       ${oggi.length ? oggi.map((o) => `<div style="display:flex;align-items:center;gap:10px"><span class="dot" style="background:${o.c}"></span><span style="font-size:14px;flex:1">${esc(o.l)}</span><span style="font-size:13px;color:#D0D5DD">${esc(o.r)}</span></div>`).join('') : '<div style="font-size:14px;color:#D0D5DD">Niente in programma oggi. Tocca + per aggiungere un orario o un appuntamento.</div>'}
     </div>
@@ -499,6 +510,7 @@ function sheetHTML() {
   const head = (t) => `<div class="grab"></div><div class="shead"><h3>${t}</h3><button type="button" class="xbtn" data-a="close" aria-label="Chiudi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   const f = (id, label, input) => `<div class="field"><label for="${id}">${label}</label>${input}</div>`;
   switch (s.kind) {
+    case 'changelog': return `${head(`Versione ${APP_N}`)}<div class="clog">${CHANGES.map((c) => `<div><div class="clh"><b>v${c.n}</b><span>${esc(fmtDay(c.d))}</span></div><ul>${c.t.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`;
     case 'pick': {
       const p = (k, ic, bg, l, fg) => `<button type="button" class="tile" data-a="new" data-k="${k}">${icBox(ic, bg, fg)}<div class="t" style="font-size:14px">${l}</div></button>`;
       return `${head('Cosa vuoi aggiungere?')}<div class="pick">${p('turno', 'orari', 'var(--orari)', 'Orario di lavoro')}${p('appuntamento', 'app', 'var(--app)', 'Appuntamento')}${p('memo', 'memo', 'var(--memo)', 'Memo', '#101828')}${p('spesa', 'spesa', 'var(--spesa)', 'Cosa da comprare')}${p('bolletta', 'eco', 'var(--eco)', 'Spesa fissa')}${p('movimento', 'salva', 'var(--salva)', 'Salvadanaio')}${p('scadenza', 'alarm', '#0E7490', 'Scadenza')}${p('compleanno', 'gift', '#C026D3', 'Compleanno')}</div>`;
@@ -654,6 +666,8 @@ document.addEventListener('click', async (e) => {
   if (b.tagName === 'A' || a !== 'x') e.preventDefault();
   switch (a) {
     case 'add': return openSheet({ kind: 'pick' });
+    case 'verok': ls.set('memo_ver', APP_N); return render();
+    case 'doupdate': { const u = new URL(location.href); u.searchParams.set('u', S.newV || Date.now()); location.replace(u.pathname + u.search + u.hash); return; }
     case 'new': return openSheet({ kind: b.dataset.k, sign: b.dataset.sign ? Number(b.dataset.sign) : undefined, goal: b.dataset.goal });
     case 'edit': return openSheet({ kind: it.kind, id });
     case 'close': return closeSheet();
@@ -735,6 +749,7 @@ async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
     const { v } = await r.json();
+    if (v && APP_V && v !== APP_V) { if (S.newV !== v) { S.newV = v; if (!S.sheet) render(); } }
     if (v && APP_V && v !== APP_V && !S.sheet) { try { if (sessionStorage.getItem('memo_upd') === v) return; sessionStorage.setItem('memo_upd', v); } catch {} const u = new URL(location.href); u.searchParams.set('u', v); location.replace(u.pathname + u.search + u.hash); }
   } catch {}
 }

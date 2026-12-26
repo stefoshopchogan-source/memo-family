@@ -13,4 +13,4 @@ App web per la famiglia: orari di lavoro, appuntamenti, memo, lista della spesa,
 GitHub Pages dal ramo `main`, cartella principale.
 
 ## Pubblicare una modifica
-Prima di ogni push lanciare `./bump.sh`: cambia la versione dei file così i telefoni scaricano subito quella nuova (l'app controlla version.json e si ricarica da sola).
+Prima di ogni push: aggiungere la voce in CHANGES (in cima ad app.js) e lanciare `./bump.sh`: cambia la versione dei file così i telefoni scaricano subito quella nuova (l'app controlla version.json e si ricarica da sola).
