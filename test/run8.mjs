@@ -1,0 +1,14 @@
+import { chromium } from '/opt/node-tools/node_modules/playwright/index.mjs';
+import fs from 'fs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+const navs = []; p.on('framenavigated', (f) => { if (f === p.mainFrame()) navs.push(f.url()); });
+const U = 'http://localhost:8787/';
+await p.goto(U); await p.waitForTimeout(800);
+console.log('loaded ok, navs', navs);
+fs.writeFileSync('/home/claude/webapp/version.json', '{"v":"999"}');
+await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(1200);
+console.log('after bump navs', navs);
+fs.writeFileSync('/home/claude/webapp/version.json', fs.readFileSync('/home/claude/memo-family/version.json'));
+console.log('ERR', JSON.stringify(errs)); await b.close();

@@ -728,4 +728,18 @@ document.addEventListener('touchmove', (e) => { if (e.touches && e.touches.lengt
 render();
 refresh();
 
+// ---------- aggiornamento automatico (evita la versione vecchia in cache su iPhone) ----------
+const APP_V = (() => { try { return new URL(document.querySelector('script[src*="app.js"]').src).searchParams.get('v') || ''; } catch { return ''; } })();
+(() => { const u = new URL(location.href); if (u.searchParams.has('u')) { u.searchParams.delete('u'); history.replaceState(null, '', u.pathname + u.search + u.hash); } })();
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const { v } = await r.json();
+    if (v && APP_V && v !== APP_V && !S.sheet) { try { if (sessionStorage.getItem('memo_upd') === v) return; sessionStorage.setItem('memo_upd', v); } catch {} const u = new URL(location.href); u.searchParams.set('u', v); location.replace(u.pathname + u.search + u.hash); }
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setInterval(checkUpdate, 5 * 60 * 1000);
+
 })();
