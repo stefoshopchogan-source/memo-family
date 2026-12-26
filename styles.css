@@ -126,3 +126,7 @@ body{touch-action:pan-x pan-y}
 .hstep button{width:44px;height:44px;border:0;border-radius:10px;background:#F2F4F7;font-size:22px;font-weight:700;color:var(--ink);cursor:pointer}
 .track.rest{display:flex;align-items:center;gap:6px;padding-left:10px;font-size:12px;font-weight:700;color:var(--muted);background:repeating-linear-gradient(135deg,#F2F4F7 0 8px,#EAECF0 8px 16px)}
 .sheet>*{flex-shrink:0}
+.shead{display:flex;align-items:center;gap:12px}
+.shead h3{flex:1}
+.xbtn{flex:none;width:36px;height:36px;border:0;border-radius:999px;background:#F2F4F7;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.xbtn svg{width:18px;height:18px}

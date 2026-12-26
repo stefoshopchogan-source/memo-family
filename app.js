@@ -496,7 +496,7 @@ function sheetHTML() {
   const s = S.sheet; const it = s.id ? S.items.find((i) => i.id === s.id) : null; const d = it?.data || {};
   const myId = S.myId;
   const del = it ? `<button type="button" class="btn danger big" data-a="delete" data-id="${it.id}">Elimina</button>` : '';
-  const head = (t) => `<div class="grab"></div><h3>${t}</h3>`;
+  const head = (t) => `<div class="grab"></div><div class="shead"><h3>${t}</h3><button type="button" class="xbtn" data-a="close" aria-label="Chiudi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
   const f = (id, label, input) => `<div class="field"><label for="${id}">${label}</label>${input}</div>`;
   switch (s.kind) {
     case 'pick': {
